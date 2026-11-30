@@ -8,6 +8,8 @@ const { runSchema } = require('./config/schema');
 const authRoutes = require('./routes/auth');
 const adminRoutes = require('./routes/admin');
 const studentRoutes = require('./routes/student');
+const aiFeedbackRoutes = require('./routes/aiFeedback');
+const practiceRoutes = require('./routes/practice');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -46,6 +48,12 @@ app.use('/api/admin', adminRoutes);
 
 // Student routes (protected: student only)
 app.use('/api/student', studentRoutes);
+
+// Practice routes (protected: authenticated)
+app.use('/api/practice', practiceRoutes);
+
+// AI feedback routes (protected: student only)
+app.use('/api/ai', aiFeedbackRoutes);
 
 // 404 handler
 app.use((req, res) => {
