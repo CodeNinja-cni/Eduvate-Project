@@ -7,6 +7,7 @@ const db = require('./config/database');
 const { runSchema } = require('./config/schema');
 const authRoutes = require('./routes/auth');
 const adminRoutes = require('./routes/admin');
+const studentRoutes = require('./routes/student');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -42,6 +43,9 @@ app.use('/api/auth', authRoutes);
 
 // Admin routes (protected: admin only)
 app.use('/api/admin', adminRoutes);
+
+// Student routes (protected: student only)
+app.use('/api/student', studentRoutes);
 
 // 404 handler
 app.use((req, res) => {
