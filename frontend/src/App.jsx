@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/stores/auth';
 import Navbar from '@/components/layout/Navbar';
@@ -11,6 +11,9 @@ const AdminDashboard = React.lazy(() => import('@/pages/AdminDashboard'));
 const StudentDashboard = React.lazy(() => import('@/pages/StudentDashboard'));
 const Practice = React.lazy(() => import('@/pages/Practice'));
 const NotFound = React.lazy(() => import('@/pages/NotFound'));
+const AdminStudents = React.lazy(() => import('@/pages/admin/Students'));
+const AdminSubjects = React.lazy(() => import('@/pages/admin/Subjects'));
+const AdminCsvImport = React.lazy(() => import('@/pages/admin/CsvImport'));
 
 // Route guards
 function AdminRoute({ children }) {
@@ -62,7 +65,14 @@ function App() {
               path="/admin/*"
               element={
                 <ProtectedRoute>
-                  <AdminRoute><AdminDashboard /></AdminRoute>
+                  <AdminRoute>
+                    <Routes>
+                      <Route index element={<AdminDashboard />} />
+                      <Route path="students" element={<AdminStudents />} />
+                      <Route path="subjects" element={<AdminSubjects />} />
+                      <Route path="import" element={<AdminCsvImport />} />
+                    </Routes>
+                  </AdminRoute>
                 </ProtectedRoute>
               }
             />

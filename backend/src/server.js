@@ -6,6 +6,7 @@ const path = require('path');
 const db = require('./config/database');
 const { runSchema } = require('./config/schema');
 const authRoutes = require('./routes/auth');
+const adminRoutes = require('./routes/admin');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -38,6 +39,9 @@ app.get('/api', (req, res) => {
 
 // Auth routes
 app.use('/api/auth', authRoutes);
+
+// Admin routes (protected: admin only)
+app.use('/api/admin', adminRoutes);
 
 // 404 handler
 app.use((req, res) => {
