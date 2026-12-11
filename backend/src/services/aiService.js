@@ -6,20 +6,20 @@
  */
 const PASS_THRESHOLD = 50;
 
-const AI_API_KEY = process.env.AI_API_KEY || process.env.GROQ_API_KEY || '';
-const AI_BASE_URL = (process.env.AI_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/$/, '');
-const AI_MODEL = process.env.AI_MODEL || process.env.GROQ_MODEL || 'llama-3.1-8b-instant';
+const AI_API_KEY = process.env.AI_API_KEY || '';
+const AI_BASE_URL = (process.env.AI_BASE_URL || '').replace(/\/$/, '');
+const AI_MODEL = process.env.AI_MODEL || '';
 const AI_TIMEOUT_MS = parseInt(process.env.AI_TIMEOUT_MS || '15000', 10);
 const AI_MAX_TOKENS = parseInt(process.env.AI_MAX_TOKENS || '1200', 10);
 const AI_TEMPERATURE = Number(process.env.AI_TEMPERATURE || '0.2');
 
 function hasProvider() {
-  return Boolean(AI_API_KEY && AI_BASE_URL);
+  return Boolean(AI_API_KEY && AI_BASE_URL && AI_MODEL);
 }
 
 async function chatJson(systemPrompt, userPrompt) {
   if (!hasProvider()) {
-    const err = new Error('AI provider not configured (missing AI_API_KEY)');
+    const err = new Error('AI provider not configured (AI_API_KEY, AI_BASE_URL, and AI_MODEL are required)');
     err.code = 'AI_NOT_CONFIGURED';
     throw err;
   }

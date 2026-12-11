@@ -8,7 +8,7 @@ Prototype built for the EDUVATE Computer-Based Technologies technical assessment
 - **Backend:** Node.js + Express (REST API). Chosen over PHP for this prototype because the existing codebase and AI JSON-validation flow are JavaScript end-to-end, reducing integration risk in a 7-day build. The same design can be ported to PHP 8.x (controllers/services/routes map cleanly).
 - **Database:** MySQL 8 (InnoDB, normalized relational schema). `mysql2` used for parameterized queries.
 - **Auth/Security:** JWT bearer auth, bcrypt password hashing, server-side RBAC (`admin`, `student`), input validation, env-based secrets.
-- **AI:** OpenAI-compatible Chat Completions API (default config: Groq free tier). Server-side only; API key never exposed to frontend.
+- **AI:** Optional OpenAI-compatible Chat Completions API. Server-side only; API key never exposed to frontend. No provider is required for local deterministic fallbacks.
 
 ## What’s implemented (Modules 1–6)
 
@@ -109,7 +109,7 @@ Flagged for support (<50%): **Mathematics, Physics**
 ### Prerequisites
 - Node.js 18+ (Node 20 recommended)
 - Docker + Docker Compose (for MySQL) **or** a local MySQL 8 instance
-- Groq/OpenAI-compatible API key (optional — deterministic fallbacks work without one)
+- OpenAI-compatible API credentials (optional — deterministic fallbacks work without them)
 
 ### 1) Start MySQL
 ```bash
@@ -140,7 +140,7 @@ Set `JWT_SECRET` to a long random value:
 ```bash
 node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
 ```
-Add `AI_API_KEY` to enable real AI (optional; deterministic fallback works without it).
+To enable real AI, optionally set `AI_API_KEY`, `AI_BASE_URL`, and `AI_MODEL`. The backend starts and all AI routes use deterministic fallbacks when these are unset.
 
 ### 3) Install dependencies
 ```bash
@@ -211,19 +211,14 @@ Import behavior:
 
 ## AI Provider Configuration
 
-Default is OpenAI-compatible API mode.
+No AI provider is required. With no provider configuration, feedback and practice routes return deterministic fallback content.
 
-### Groq (recommended free tier)
+To use an optional OpenAI-compatible provider, set all three values according to the provider's documentation:
 ```env
-AI_API_KEY=your_groq_key
-AI_BASE_URL=https://api.groq.com/openai/v1
-AI_MODEL=llama-3.1-8b-instant
+AI_API_KEY=your_api_key
+AI_BASE_URL=https://your-provider.example/v1
+AI_MODEL=your_model_name
 ```
-
-### Other OpenAI-compatible providers
-Set `AI_BASE_URL`, `AI_API_KEY`, and `AI_MODEL` according to provider docs (OpenRouter, etc.).
-
-> Compatibility: `GROQ_API_KEY` and `GROQ_MODEL` are also accepted as aliases for `AI_API_KEY` and `AI_MODEL`.
 
 ### Prompt/Response Design
 - **Feedback prompt input:** student name + subject averages + overall average + threshold (subject-level only).
