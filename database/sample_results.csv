@@ -1,0 +1,22 @@
+student_email,subject_code,assessment_title,max_score,score,assessed_at
+student01@test.edu,MATH,Algebra Midterm,80,28,2024-11-15
+student01@test.edu,MATH,Calculus Quiz,50,18,2024-11-20
+student01@test.edu,MATH,Geometry Test,100,35,2024-12-02
+student01@test.edu,ENG,Literature Analysis,100,78,2024-11-12
+student01@test.edu,ENG,Essay Writing,80,62,2024-11-25
+student01@test.edu,ENG,Grammar Proficiency,40,31,2024-12-01
+student01@test.edu,PHY,Mechanics Quiz,40,17,2024-11-10
+student01@test.edu,PHY,Thermodynamics Lab,60,25,2024-11-18
+student01@test.edu,PHY,Optics Practical,50,21,2024-12-05
+student01@test.edu,CHM,Organic Chemistry Test,80,52,2024-11-08
+student01@test.edu,CHM,Periodic Trends Quiz,25,16,2024-11-22
+student01@test.edu,CHM,Chemical Equations Practical,50,33,2024-12-03
+student01@test.edu,BIO,Cell Biology Exam,100,85,2024-11-05
+student01@test.edu,BIO,Genetics Assignment,50,43,2024-11-19
+student01@test.edu,BIO,Ecology Field Report,80,68,2024-12-04
+student02@test.edu,MATH,Algebra Midterm,80,45,2024-11-15
+student02@test.edu,ENG,Literature Analysis,100,85,2024-11-12
+student02@test.edu,BIO,Cell Biology Exam,100,95,2024-11-05
+student99@test.edu,MATH,Algebra Midterm,80,50,2024-11-15
+student01@test.edu,MATH,Algebra Midterm,80,30,2024-11-15
+student01@test.edu,MATH,Bad Score Row,100,150,2024-12-01

@@ -1,31 +1,53 @@
-const Database = require('sqlite3').Database;
-const path = require('path');
-const fs = require('fs');
+const mysql = require('mysql2/promise');
 
-// Resolve the SQLite database file from DATABASE_URL (e.g. file:./database/eduvate.sqlite)
-function resolveDatabaseFile() {
-  const url = process.env.DATABASE_URL || 'file:./database/eduvate.sqlite';
-  if (url.startsWith('file:')) {
-    let dbPath = url.slice('file:'.length);
-    if (!path.isAbsolute(dbPath)) {
-      // Resolve relative to the backend root (src/config/.. -> backend/)
-      dbPath = path.resolve(__dirname, '..', '..', dbPath);
-    }
-    const dir = path.dirname(dbPath);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    return dbPath;
-  }
-  // Fallback for non-file URLs
-  return path.resolve(__dirname, '..', 'database', 'eduvate.sqlite');
-}
+const pool = mysql.createPool({
+  host: process.env.MYSQL_HOST || 'localhost',
+  port: parseInt(process.env.MYSQL_PORT || '3306', 10),
+  user: process.env.MYSQL_USER || 'eduvate_user',
+  password: process.env.MYSQL_PASSWORD || 'eduvate_pass',
+  database: process.env.MYSQL_DATABASE || 'eduvate',
+  waitForConnections: true,
+  connectionLimit: 10,
+  queueLimit: 0,
+  decimalNumbers: true,
+  timezone: 'Z',
+  // MySQL 8 defaults new users to caching_sha2_password. Over a non-TLS local
+  // connection mysql2 must fetch the server's public key to authenticate.
+  // Safe for localhost/dev; use TLS in production instead if preferred.
+  allowPublicKeyRetrieval: true,
+});
 
-const dbPath = resolveDatabaseFile();
-const db = new Database(dbPath);
+const db = {
+  pool,
+  async query(sql, params = []) {
+    return pool.query(sql, params);
+  },
+  async all(sql, params = []) {
+    const [rows] = await pool.query(sql, params);
+    return rows;
+  },
+  async get(sql, params = []) {
+    const [rows] = await pool.query(sql, params);
+    return rows[0];
+  },
+  async run(sql, params = []) {
+    const [result] = await pool.query(sql, params);
+    return { id: result.insertId, changes: result.affectedRows };
+  },
+  async getConnection() {
+    return pool.getConnection();
+  },
+  async testConnection() {
+    const conn = await pool.getConnection();
+    try { await conn.ping(); } finally { conn.release(); }
+  },
+};
 
-// Enable foreign key constraints in SQLite
-db.run('PRAGMA foreign_keys = ON');
+// Backward-compatible aliases
+db.allSql = db.all;
+db.getSql = db.get;
+db.runSql = db.run;
+db.execSql = db.run;
+db.querySql = db.all;
 
 module.exports = db;
-module.exports.dbPath = dbPath;

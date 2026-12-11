@@ -4,7 +4,7 @@ export function Card({ className, ...props }) {
   return (
     <div
       className={[
-        'rounded-xl border border-gray-200 bg-white text-gray-900 shadow-sm',
+        'rounded-xl border border-slate-200 bg-white text-slate-900 shadow-sm',
         className,
       ].filter(Boolean).join(' ')}
       {...props}

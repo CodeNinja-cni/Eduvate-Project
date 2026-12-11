@@ -1,94 +1,70 @@
-const express = require('express');
 const { authenticate, authorize } = require('../middleware/auth');
 const db = require('../config/database');
-const { generateFeedback } = require('../services/aiService');
+const { generateFeedback, hasProvider } = require('../services/aiService');
+const { getStudentDashboard } = require('../services/analyticsService');
+const { asyncRouter } = require('../utils/asyncRouter');
 
-const router = express.Router();
+const router = asyncRouter();
 router.use(authenticate, authorize('student'));
 
-function getSql(sql, params = []) {
-  return new Promise((resolve, reject) => {
-    db.get(sql, params, (err, row) => {
-      if (err) reject(err);
-      else resolve(row);
-    });
-  });
-}
-
-function allSql(sql, params = []) {
-  return new Promise((resolve, reject) => {
-    db.all(sql, params, (err, rows) => {
-      if (err) reject(err);
-      else resolve(rows || []);
-    });
-  });
-}
-
-// POST /api/ai/feedback — generate AI feedback for the logged-in student
 router.post('/feedback', async (req, res) => {
   try {
-    const student = await getSql('SELECT id, student_number FROM students WHERE user_id = ?', [req.user.id]);
-    if (!student) return res.status(404).json({ error: 'Student record not found' });
+    const dashboard = await getStudentDashboard(req.user.id);
+    if (!dashboard) return res.status(404).json({ error: 'Student not found' });
 
-    const user = await getSql('SELECT name FROM users WHERE id = ?', [req.user.id]);
-
-    const scores = await allSql(
-      `SELECT sc.score, sc.max_score, s.name AS subject_name
-       FROM scores sc LEFT JOIN subjects s ON sc.subject_id = s.id
-       WHERE sc.student_id = ? ORDER BY sc.date_taken DESC`,
-      [student.id]
-    );
-
-    const subjectAverages = await allSql(
-      `SELECT s.name AS subject_name, AVG(sc.score) AS avg_score
-       FROM scores sc LEFT JOIN subjects s ON sc.subject_id = s.id
-       WHERE sc.student_id = ? GROUP BY sc.subject_id`,
-      [student.id]
-    );
-
-    const { feedback, provider, model } = await generateFeedback({
-      studentName: user?.name || 'Student',
-      scores,
-      subjectAverages,
+    const feedback = await generateFeedback({
+      studentName: dashboard.student.name,
+      subjectAverages: dashboard.subjectAverages,
+      overallAverage: dashboard.overallAverage,
     });
 
-    // store feedback
-    await new Promise((resolve, reject) => {
-      db.run(
-        'INSERT INTO ai_feedback (student_id, feedback_text, provider, model) VALUES (?, ?, ?, ?)',
-        [student.id, feedback, provider, model],
-        (err) => (err ? reject(err) : resolve())
+    // Store audit log (best-effort)
+    try {
+      await db.run(
+        `INSERT INTO ai_feedback_logs (student_id, request_payload, response_payload, model, status)
+         VALUES (?, ?, ?, ?, ?)`,
+        [
+          req.user.id,
+          JSON.stringify({ subjectAverages: dashboard.subjectAverages, overallAverage: dashboard.overallAverage, passThreshold: dashboard.passThreshold }),
+          JSON.stringify(feedback),
+          feedback.model || null,
+          feedback.source === 'ai' ? 'success' : 'fallback',
+        ]
       );
-    });
+    } catch (logErr) {
+      console.error('Failed to log AI feedback:', logErr.message);
+    }
 
     res.json({
       feedback,
-      provider,
-      model,
-      disclaimer: 'AI-Generated Advisory — for educational guidance only.',
+      meta: {
+        source: feedback.source,
+        model: feedback.model,
+        providerConfigured: hasProvider(),
+      },
     });
   } catch (err) {
-    console.error(err);
+    console.error('AI feedback error:', err);
     res.status(500).json({ error: 'Failed to generate feedback' });
   }
 });
 
-// GET /api/ai/feedback/history — last 5 feedback entries
 router.get('/feedback/history', async (req, res) => {
-  try {
-    const student = await getSql('SELECT id FROM students WHERE user_id = ?', [req.user.id]);
-    if (!student) return res.status(404).json({ error: 'Student record not found' });
-
-    const rows = await allSql(
-      'SELECT * FROM ai_feedback WHERE student_id = ? ORDER BY created_at DESC LIMIT 5',
-      [student.id]
-    );
-    res.json({ feedback: rows });
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch feedback history' });
-  }
+  const rows = await db.all(
+    `SELECT id, model, status, response_payload, created_at
+     FROM ai_feedback_logs WHERE student_id = ? ORDER BY created_at DESC LIMIT 10`,
+    [req.user.id]
+  );
+  const history = rows.map((r) => ({
+    id: r.id,
+    model: r.model,
+    status: r.status,
+    created_at: r.created_at,
+    feedback: safeJson(r.response_payload),
+  }));
+  res.json({ history });
 });
 
+function safeJson(v) { try { return typeof v === 'string' ? JSON.parse(v) : v; } catch { return null; } }
+
 module.exports = router;
-EOF
-echo "AI routes created"

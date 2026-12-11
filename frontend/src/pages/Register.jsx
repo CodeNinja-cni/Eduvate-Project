@@ -1,111 +1,76 @@
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/auth';
-import { UserPlus, Mail, Lock, GraduationCap } from 'lucide-react';
+import { ShieldCheck, UserPlus } from 'lucide-react';
+import api from '@/services/api';
 
 export default function Register() {
   const navigate = useNavigate();
   const { setAuth } = useAuthStore();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setLoading(true);
+    setError(null);
     const formData = new FormData(e.target);
-    const name = formData.get('name');
-    const email = formData.get('email');
-    const password = formData.get('password');
-    const role = formData.get('role');
-
-    // TODO: Call POST /api/auth/register when Day 2 auth endpoints are ready
-    // For now, simulate a successful registration
-    const mockToken = 'dev-token-' + Date.now();
-    const mockUser = { id: 1, name, email, role };
-    localStorage.setItem('token', mockToken);
-    setAuth(mockToken, mockUser);
-    navigate('/dashboard');
+    try {
+      const res = await api.post('/auth/register', {
+        name: formData.get('name'),
+        email: formData.get('email'),
+        password: formData.get('password'),
+      });
+      const { token, user } = res.data;
+      setAuth(token, user);
+      navigate(user.role === 'admin' ? '/admin' : '/student');
+    } catch (err) {
+      setError(err.response?.data?.error || err.message || 'Registration failed.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-      <div className="max-w-md w-full bg-white p-8 rounded-xl shadow-sm border border-gray-200">
-        <div className="mb-8 text-center">
-          <h1 className="text-3xl font-bold text-gray-900">Create account</h1>
-          <p className="text-gray-500 mt-2">Join EDUVATE to track your learning progress</p>
-        </div>
+    <div className="flex min-h-screen items-center justify-center px-4 py-12">
+      <div className="w-full max-w-md">
+        <Link to="/" className="mb-6 flex items-center justify-center gap-2.5">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-brand-600 to-violet-600 text-white shadow-glow">
+            <ShieldCheck className="h-5 w-5" />
+          </span>
+          <span className="text-xl font-extrabold tracking-tight text-slate-900">
+            EDU<span className="text-brand-600">VATE</span>
+          </span>
+        </Link>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Full name
-            </label>
-            <input
-              name="name"
-              type="text"
-              required
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              placeholder="John Doe"
-            />
+        <div className="animate-fadeIn rounded-2xl border border-slate-200/80 bg-white p-8 shadow-soft">
+          <div className="mb-8 text-center">
+            <h1 className="page-title">Create account</h1>
+            <p className="mt-2 text-slate-500">Student account for EDUVATE analytics</p>
           </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Email address
-            </label>
-            <input
-              name="email"
-              type="email"
-              required
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              placeholder="you@example.com"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Password
-            </label>
-            <input
-              name="password"
-              type="password"
-              required
-              minLength="6"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              placeholder="••••••••"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Register as
-            </label>
-            <select
-              name="role"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-            >
-              <option value="student">Student</option>
-              <option value="admin">Admin / Teacher</option>
-            </select>
-          </div>
-
-          <button
-            type="submit"
-            className="w-full btn-primary py-3 text-lg flex items-center justify-center gap-2"
-          >
-            Create account <UserPlus className="h-5 w-5" />
-          </button>
-        </form>
-
-        <p className="mt-8 text-center text-sm text-gray-600">
-          Already have an account?{' '}
-          <Link to="/login" className="text-blue-600 font-medium hover:underline">
-            Sign in
-          </Link>
-        </p>
-
-        <div className="mt-6 pt-6 border-t border-gray-200">
-          <p className="text-xs text-gray-400 text-center uppercase tracking-wider mb-3">
-            Note (Day 1 placeholder)
-          </p>
-          <p className="text-xs text-gray-500 text-center">
-            Registration is simulated until Day 2 auth endpoints are implemented.
+          {error && <div className="mb-6 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error}</div>}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">Full name</label>
+              <input name="name" required autoComplete="name" className="input" placeholder="Jane Doe" />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">Email address</label>
+              <input name="email" type="email" required autoComplete="email" className="input" placeholder="you@example.com" />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">Password</label>
+              <input name="password" type="password" required minLength={6} autoComplete="new-password" className="input" placeholder="Min 6 characters" />
+            </div>
+            <p className="text-xs text-slate-500">
+              Public registration creates a student account. Admin accounts are provisioned by an administrator.
+            </p>
+            <button type="submit" disabled={loading} className="btn-primary flex w-full items-center justify-center gap-2 py-3 text-base disabled:opacity-70">
+              {loading ? 'Creating account...' : 'Create account'} <UserPlus className="h-5 w-5" />
+            </button>
+          </form>
+          <p className="mt-8 text-center text-sm text-slate-600">
+            Already have an account? <Link to="/login" className="font-semibold text-brand-600 hover:underline">Sign in</Link>
           </p>
         </div>
       </div>

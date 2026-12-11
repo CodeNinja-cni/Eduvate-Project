@@ -1,10 +1,10 @@
-const express = require('express');
 const { body } = require('express-validator');
 
 const { register, login, me } = require('../controllers/authController');
-const { authenticate, authorize } = require('../middleware/auth');
+const { authenticate } = require('../middleware/auth');
+const { asyncRouter } = require('../utils/asyncRouter');
 
-const router = express.Router();
+const router = asyncRouter();
 
 // Validation rules
 const registerValidation = [

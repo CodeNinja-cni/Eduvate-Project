@@ -1,7 +1,6 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
-const path = require('path');
 
 const db = require('./config/database');
 const { runSchema } = require('./config/schema');
@@ -14,70 +13,54 @@ const practiceRoutes = require('./routes/practice');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Middleware
-app.use(cors({ origin: process.env.CLIENT_URL || '*', credentials: true }));
-app.use(express.json());
+app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173', credentials: true }));
+app.use(express.json({ limit: '1mb' }));
 
-// Health check endpoint
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
-});
+app.get('/api/health', (_req, res) => res.json({ status: 'ok', timestamp: new Date().toISOString() }));
+app.get('/api', (_req, res) => res.json({ name: 'EDUVATE API', version: '1.0.0', status: 'running' }));
 
-// Routes (placeholder — will be wired up Day 2+)
-app.get('/api', (req, res) => {
-  res.json({
-    name: 'EDUVATE API',
-    version: '1.0.0',
-    status: 'running',
-    modules: [
-      'auth',
-      'admin',
-      'student',
-      'ai_feedback',
-      'practice',
-      'analytics'
-    ]
-  });
-});
-
-// Auth routes
 app.use('/api/auth', authRoutes);
-
-// Admin routes (protected: admin only)
 app.use('/api/admin', adminRoutes);
-
-// Student routes (protected: student only)
 app.use('/api/student', studentRoutes);
-
-// Practice routes (protected: authenticated)
+app.use('/api/ai', aiFeedbackRoutes);
 app.use('/api/practice', practiceRoutes);
 
-// AI feedback routes (protected: student only)
-app.use('/api/ai', aiFeedbackRoutes);
-
-// 404 handler
-app.use((req, res) => {
-  res.status(404).json({ error: 'Not found' });
+app.use((req, res) => res.status(404).json({ error: 'Not found' }));
+// eslint-disable-next-line no-unused-vars
+app.use((err, _req, res, _next) => {
+  console.error(err);
+  const status = err.status || 500;
+  // Never leak internal error details in production.
+  const message = process.env.NODE_ENV === 'production' && status >= 500
+    ? 'Internal server error'
+    : (err.message || 'Internal server error');
+  res.status(status).json({ error: message });
 });
 
-// Error handler
-app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(500).json({ error: 'Internal server error' });
-});
-
-// Initialize database schema then start the server (only when run directly)
-runSchema()
-  .then(() => {
-    if (require.main === module) {
-      app.listen(PORT, () => {
-        console.log(`EDUVATE API running on http://localhost:${PORT}`);
-      });
+function assertConfig() {
+  const secret = process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === 'production') {
+    if (!secret || secret === 'dev-secret-change-me' || secret.length < 32) {
+      throw new Error('JWT_SECRET must be set to a strong value (at least 32 characters) in production');
     }
-  })
-  .catch((err) => {
-    console.error('Failed to initialize database schema:', err.message);
+  } else if (!secret) {
+    console.warn('⚠ JWT_SECRET is not set. Using an insecure development default; set it before deploying.');
+  }
+}
+
+async function start() {
+  assertConfig();
+  await db.testConnection();
+  console.log('✓ MySQL connection verified');
+  await runSchema();
+  app.listen(PORT, () => console.log(`EDUVATE API running on http://localhost:${PORT}`));
+}
+
+if (require.main === module) {
+  start().catch((err) => {
+    console.error('Failed to start server:', err.message);
     process.exit(1);
   });
+}
 
 module.exports = app;

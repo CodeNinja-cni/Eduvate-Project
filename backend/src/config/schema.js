@@ -1,129 +1,123 @@
 const db = require('./database');
-const fs = require('fs');
-const path = require('path');
 
+/**
+ * MySQL DDL matching database/schema.sql (the Phase 1 blueprint).
+ * Runs once at startup to ensure all tables/views exist.
+ * Uses CREATE TABLE IF NOT EXISTS so re-running is safe.
+ */
 const schema = `
-PRAGMA foreign_keys = ON;
-
--- 1. users
+-- 1. Users & RBAC
 CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL,
-  email TEXT NOT NULL UNIQUE,
-  password TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('admin', 'student')) DEFAULT 'student',
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
+  id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  email         VARCHAR(255) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  full_name     VARCHAR(150) NOT NULL,
+  role          ENUM('student','admin') NOT NULL DEFAULT 'student',
+  created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_email (email),
+  KEY idx_role (role)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 2. students
-CREATE TABLE IF NOT EXISTS students (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER NOT NULL UNIQUE,
-  student_number TEXT NOT NULL UNIQUE,
-  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive', 'graduated')),
-  cohort_id INTEGER,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-);
-
--- 3. subjects
+-- 2. Subjects
 CREATE TABLE IF NOT EXISTS subjects (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL,
-  code TEXT NOT NULL UNIQUE,
-  credits INTEGER DEFAULT 3,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  name        VARCHAR(100) NOT NULL,
+  code        VARCHAR(20)  NOT NULL,
+  description TEXT,
+  created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_subject_name (name),
+  UNIQUE KEY uq_subject_code (code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 4. assessments
+-- 3. Assessments
 CREATE TABLE IF NOT EXISTS assessments (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL,
-  date DATETIME NOT NULL,
-  term TEXT NOT NULL,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
+  id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  subject_id   BIGINT UNSIGNED NOT NULL,
+  title        VARCHAR(200) NOT NULL,
+  max_score    DECIMAL(6,2) NOT NULL,
+  weight       DECIMAL(3,2) NOT NULL DEFAULT 1.00,
+  assessed_at  DATE NOT NULL,
+  created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_subject_date (subject_id, assessed_at),
+  CONSTRAINT fk_assessment_subject FOREIGN KEY (subject_id) REFERENCES subjects (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 5. scores
+-- 4. Scores
 CREATE TABLE IF NOT EXISTS scores (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  student_id INTEGER NOT NULL,
-  subject_id INTEGER NOT NULL,
-  assessment_id INTEGER NOT NULL,
-  score REAL NOT NULL CHECK (score >= 0 AND score <= 100),
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
-  FOREIGN KEY (subject_id) REFERENCES subjects(id) ON DELETE CASCADE,
-  FOREIGN KEY (assessment_id) REFERENCES assessments(id) ON DELETE CASCADE,
-  UNIQUE (student_id, subject_id, assessment_id)
-);
+  id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  student_id     BIGINT UNSIGNED NOT NULL,
+  assessment_id  BIGINT UNSIGNED NOT NULL,
+  score          DECIMAL(6,2) NOT NULL,
+  submitted_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_student_assessment (student_id, assessment_id),
+  KEY idx_student_date (student_id, submitted_at),
+  KEY idx_assessment (assessment_id),
+  CONSTRAINT fk_score_student FOREIGN KEY (student_id) REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT fk_score_assessment FOREIGN KEY (assessment_id) REFERENCES assessments (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 6. practice_questions
+-- 5. AI Feedback Logs
+CREATE TABLE IF NOT EXISTS ai_feedback_logs (
+  id                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  student_id        BIGINT UNSIGNED NOT NULL,
+  request_payload   JSON NOT NULL,
+  response_payload  JSON,
+  model             VARCHAR(100),
+  status            ENUM('success','fallback','error') NOT NULL,
+  created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_student_created (student_id, created_at),
+  CONSTRAINT fk_ai_log_student FOREIGN KEY (student_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 6. Practice Questions
 CREATE TABLE IF NOT EXISTS practice_questions (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  subject_id INTEGER NOT NULL,
-  question TEXT NOT NULL,
-  options TEXT NOT NULL, -- JSON array of 4 options
-  correct_answer TEXT NOT NULL CHECK (correct_answer IN ('A', 'B', 'C', 'D')),
-  explanation TEXT,
-  difficulty TEXT NOT NULL DEFAULT 'medium' CHECK (difficulty IN ('easy', 'medium', 'hard')),
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (subject_id) REFERENCES subjects(id) ON DELETE CASCADE
-);
+  id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  subject_id      BIGINT UNSIGNED NOT NULL,
+  difficulty      ENUM('easy','medium','hard') NOT NULL,
+  question_text   TEXT NOT NULL,
+  options_json    JSON NOT NULL,
+  correct_index   TINYINT UNSIGNED NOT NULL,
+  explanation     TEXT,
+  source          ENUM('ai','seed') NOT NULL DEFAULT 'ai',
+  created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_subject_difficulty (subject_id, difficulty),
+  CONSTRAINT fk_pq_subject FOREIGN KEY (subject_id) REFERENCES subjects (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 7. practice_attempts
+-- 7. Practice Attempts
 CREATE TABLE IF NOT EXISTS practice_attempts (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER NOT NULL,
-  question_id INTEGER NOT NULL,
-  answer TEXT NOT NULL CHECK (answer IN ('A', 'B', 'C', 'D')),
-  is_correct INTEGER NOT NULL DEFAULT 0 CHECK (is_correct IN (0, 1)),
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-  FOREIGN KEY (question_id) REFERENCES practice_questions(id) ON DELETE CASCADE
-);
-
--- 8. ai_feedback
-CREATE TABLE IF NOT EXISTS ai_feedback (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  student_id INTEGER NOT NULL,
-  feedback TEXT NOT NULL, -- JSON
-  provider TEXT NOT NULL DEFAULT 'groq',
-  model TEXT NOT NULL DEFAULT 'llama-3.1-70b-versatile',
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
-);
-
--- Indexes for common queries
-CREATE INDEX IF NOT EXISTS idx_scores_student ON scores(student_id);
-CREATE INDEX IF NOT EXISTS idx_scores_subject ON scores(subject_id);
-CREATE INDEX IF NOT EXISTS idx_scores_assessment ON scores(assessment_id);
-CREATE INDEX IF NOT EXISTS idx_practice_questions_subject ON practice_questions(subject_id);
-CREATE INDEX IF NOT EXISTS idx_practice_attempts_user ON practice_attempts(user_id);
-CREATE INDEX IF NOT EXISTS idx_ai_feedback_student ON ai_feedback(student_id);
-CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
-CREATE INDEX IF NOT EXISTS idx_students_number ON students(student_number);
+  id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  student_id      BIGINT UNSIGNED NOT NULL,
+  question_id     BIGINT UNSIGNED NOT NULL,
+  selected_index  TINYINT UNSIGNED NOT NULL,
+  is_correct      BOOLEAN NOT NULL,
+  attempted_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_student_date (student_id, attempted_at),
+  KEY idx_question (question_id),
+  CONSTRAINT fk_attempt_student FOREIGN KEY (student_id) REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT fk_attempt_question FOREIGN KEY (question_id) REFERENCES practice_questions (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 `;
 
-function runSchema() {
-  return new Promise((resolve, reject) => {
-    db.serialize(() => {
-      db.exec(schema, (err) => {
-        if (err) {
-          reject(err);
-          return;
-        }
-        console.log('✓ Database schema initialized successfully');
-        resolve();
-      });
-    });
-  });
+async function runSchema() {
+  // Split the multi-statement SQL into individual statements
+  const statements = schema
+    .split(';')
+    .map(s => s.trim())
+    .filter(s => s.length > 0 && !s.startsWith('--'));
+
+  for (const stmt of statements) {
+    await db.query(stmt + ';');
+  }
+  console.log('✓ Database schema initialized successfully');
 }
 
 module.exports = { runSchema };
