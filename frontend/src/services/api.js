@@ -1,7 +1,18 @@
 import axios from 'axios';
 
+const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
+const localBaseUrl = import.meta.env.DEV ? 'http://localhost:3000/api' : '';
+const apiBaseUrl = (configuredBaseUrl || localBaseUrl).replace(/\/+$/, '');
+
+if (!apiBaseUrl) {
+  throw new Error('VITE_API_BASE_URL must be configured for production builds.');
+}
+
+// Accept either the backend origin or its full /api URL without duplicating /api.
+const baseURL = apiBaseUrl.endsWith('/api') ? apiBaseUrl : `${apiBaseUrl}/api`;
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api',
+  baseURL,
   headers: { 'Content-Type': 'application/json' },
 });
 
