@@ -4,6 +4,7 @@ const cors = require('cors');
 
 const db = require('./config/database');
 const { ensureSchema } = require('./config/schema');
+const { ensureDemoData } = require('./config/demoData');
 const authRoutes = require('./routes/auth');
 const adminRoutes = require('./routes/admin');
 const studentRoutes = require('./routes/student');
@@ -53,6 +54,11 @@ async function start() {
   await db.testConnection();
   console.log('✓ MySQL connection verified');
   await ensureSchema();
+  // Demo mode is enabled by default for this assessment prototype. Set
+  // SEED_DEMO_DATA=false when deploying with real users/data.
+  if (process.env.SEED_DEMO_DATA !== 'false') {
+    await ensureDemoData();
+  }
   app.listen(PORT, () => console.log(`EDUVATE API running on http://localhost:${PORT}`));
 }
 

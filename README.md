@@ -197,6 +197,8 @@ For production, set `NODE_ENV=production` and a strong `JWT_SECRET` (at least 32
 - **Student (example scenario):** `student01@test.edu` / `Student@123`
 - Other students: `student02@test.edu` ... `student10@test.edu` / `Student@123`
 
+The backend restores missing demo accounts, subjects, assessments, and scores at startup by default. This seeds both admin and student dashboards without deleting existing records, resetting passwords, or duplicating scores. Set `SEED_DEMO_DATA=false` to disable demo restoration when using real production data.
+
 ## CSV Import Format
 Required columns:
 ```csv
